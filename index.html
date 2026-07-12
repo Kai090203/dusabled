@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>3D 장애인횡단보도 체험 - 숫자키 날씨 변경판</title>
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #87CEEB; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; user-select: none; }
+  canvas { display: block; }
+  #overlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(10, 10, 20, 0.85); color: #fff; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; z-index: 20; text-align: center; cursor: pointer;
+  }
+  #overlay h1 { font-size: 26px; margin: 0 0 14px; }
+  #overlay p { font-size: 15px; line-height: 1.9; color: #ddd; margin: 4px 0; }
+  #overlay .key { display: inline-block; background: #2c2c34; border: 1px solid #666; border-radius: 5px;
+    padding: 2px 9px; margin: 0 3px; font-weight: bold; box-shadow: 0 2px 0 #111; }
+  #overlay .start { margin-top: 22px; font-size: 14px; color: #8fd3ff; }
+  #crosshair {
+    position: fixed; top: 50%; left: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
+    border-radius: 50%; background: rgba(255, 255, 255, 0.85); z-index: 5; display: none;
+    box-shadow: 0 0 4px rgba(0, 0, 0, 0.9);
+  }
+  #hud {
+    position: fixed; bottom: 14px; left: 14px; color: #fff; font-size: 12.5px; line-height: 1.6;
+    background: rgba(0, 0, 0, 0.45); padding: 9px 13px; border-radius: 8px; z-index: 5; display: none;
+  }
+  #signalStatus {
+    position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+    z-index: 5; display: none; background: rgba(0, 0, 0, 0.45); color: #fff; font-size: 13px;
+    padding: 7px 16px; border-radius: 20px;
+  }
+  #signalDot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  
+  #weatherPanel {
+    position: fixed; top: 14px; right: 14px; z-index: 15; display: none;
+    background: rgba(0, 0, 0, 0.6); padding: 8px 12px; border-radius: 10px; color: #fff;
+    font-size: 12px; display: flex; flex-direction: column; gap: 6px;
+  }
+  #weatherPanel .btn-group { display: flex; gap: 4px; }
+  #weatherPanel button {
+    background: #3a3a42; border: 1px solid #555; color: #ccc; padding: 4px 10px;
+    font-size: 12px; border-radius: 4px; cursor: default; font-weight: bold;
+  }
+  #weatherPanel button.active { background: #007acc; color: #fff; border-color: #0099ff; }
+  #viewModeIndicator { font-size: 11px; color: #aaa; text-align: right; margin-top: 2px; }
+
+  #fallStatus {
+    position: fixed; top: 25%; left: 50%; transform: translate(-50%, -50%);
+    background: rgba(224, 70, 63, 0.9); color: white; padding: 12px 24px;
+    border-radius: 8px; font-weight: bold; font-size: 18px; display: none; z-index: 10;
+    box-shadow: 0 0 15px rgba(0,0,0,0.5); animation: blink 0.5s infinite alternate;
+  }
+  @keyframes blink { from { opacity: 0.7; } to { opacity: 1; } }
+
+  #deathOverlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(60, 0, 0, 0.88); color: #fff; display: none; flex-direction: column;
+    align-items: center; justify-content: center; z-index: 30; text-align: center;
+  }
+  #deathOverlay h1 { font-size: 30px; margin: 0 0 12px; }
+  #deathOverlay p { font-size: 15px; line-height: 1.8; color: #f0dede; max-width: 480px; margin: 4px 0; }
+  #restartBtn {
+    margin-top: 22px; padding: 10px 26px; font-size: 15px; font-weight: bold;
+    background: #e0463f; color: #fff; border: none; border-radius: 8px; cursor: pointer;
+  }
+  #restartBtn:hover { background: #ff5b53; }
+</style>
+</head>
+<body>
+<div id="overlay">
+  <h1>🦽 휠체어 체험 - 날씨 숫자키(1~4) 변경판</h1>
+  <p><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> &nbsp;이동 &nbsp;|&nbsp; <span class="key">V</span> &nbsp;시점 전환</p>
+  <p><span class="key">1</span> 맑음 &nbsp;|&nbsp; <span class="key">2</span> 비 &nbsp;|&nbsp; <span class="key">3</span> 눈 &nbsp;|&nbsp; <span class="key">4</span> 초기화(맑음)</p>
+  <p> can🖱️ 마우스 &nbsp;시점 회전 &nbsp;|&nbsp; <span class="key">ESC</span> &nbsp;잠금 해제</p>
+  <div class="start">화면을 클릭하면 시작합니다</div>
+</div>
+<div id="deathOverlay">
+  <h1>⚠️ 교통사고 발생</h1>
+  <p>보행자용 신호등이 초록불일 때만 안전하게 건널 수 있습니다.</p>
+  <button id="restartBtn">다시 시작하기</button>
+</div>
+<div id="crosshair"></div>
+<div id="hud">이동: WASD · 시점: 마우스 · 시점전환: V · 날씨변경: 숫자키 1, 2, 3, 4</div>
+<div id="signalStatus"><span id="signalDot"></span><span id="signalText">신호 대기중</span></div>
+
+<div id="weatherPanel">
+  <div class="btn-group">
+    <button id="btnSunny" class="active">[1] ☀️ 맑음</button>
+    <button id="btnRainy">[2] 🌧️ 비</button>
+    <button id="btnSnowy">[3] ❄️ 눈</button>
+  </div>
+  <div id="viewModeIndicator">1인칭 시점 (V)</div>
+</div>
+
+<div id="fallStatus">⚠️ 빙판길에 미끄러졌습니다! (3초간 조작 불가)</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+'use strict';
+
+const EYE_HEIGHT = 1.3;
+const BASE_SPEED = 1.7;         
+const ROAD_HALF_WIDTH = 3;      
+const SIDEWALK_WIDTH = 3;
+const CURB_HEIGHT = 0.15;
+const ROAD_LEN_HALF = 60;
+const PLAYER_RADIUS = 0.45;      
+
+const player = { x: 4.2, z: -14 };
+const velocity = { x: 0, z: 0 }; 
+let viewMode = 'first'; 
+const THIRD_PERSON_DISTANCE = 4.8;
+
+let currentWeather = 'sunny';
+let isFallen = false; 
+let fallTimer = 0;    
+
+let isImmune = false;
+let immunityTimer = 0;
+
+let isBumpy = false;
+let bumpyTimer = 0;
+let currentSpeed = BASE_SPEED;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 300);
+camera.position.set(4.2, EYE_HEIGHT, -14);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const weatherEnvironments = {
+  sunny: { bg: 0x8fc7ea, fogNear: 20, fogFar: 95, sunIntensity: 1.05 },
+  rainy: { bg: 0x3d444d, fogNear: 8, fogFar: 40, sunIntensity: 0.25 },
+  snowy: { bg: 0xd0dbe3, fogNear: 12, fogFar: 55, sunIntensity: 0.5 }
+};
+
+function applyWeatherEnvironment(mode) {
+  currentWeather = mode;
+  const env = weatherEnvironments[mode] || weatherEnvironments['sunny'];
+  scene.background = new THREE.Color(env.bg);
+  scene.fog = new THREE.Fog(env.bg, env.fogNear, env.fogFar);
+  sun.intensity = env.sunIntensity;
+  
+  iceGroup.visible = (mode === 'snowy');
+  rainParticles.visible = (mode === 'rainy');
+  snowParticles.visible = (mode === 'snowy');
+
+  if (mode === 'rainy') {
+    roadMat.roughness = 0.05;
+    roadMat.metalness = 0.6;
+    sidewalkMat.roughness = 0.08;
+    sidewalkMat.metalness = 0.4;
+  } else {
+    roadMat.roughness = 0.9;
+    roadMat.metalness = 0.0;
+    sidewalkMat.roughness = 1.0;
+    sidewalkMat.metalness = 0.0;
+  }
+
+  // UI 버튼 스타일 업데이트 구현
+  document.querySelectorAll('#weatherPanel button').forEach(b => b.classList.remove('active'));
+  if (mode === 'sunny') document.getElementById('btnSunny').classList.add('active');
+  else if (mode === 'rainy') document.getElementById('btnRainy').classList.add('active');
+  else if (mode === 'snowy') document.getElementById('btnSnowy').classList.add('active');
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ---------- 조명 ----------
+const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x445544, 0.75);
+scene.add(hemi);
+
+const sun = new THREE.DirectionalLight(0xfff3d6, 1.05);
+sun.position.set(30, 40, -20);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -60;
+sun.shadow.camera.right = 60;
+sun.shadow.camera.top = 60;
+sun.shadow.camera.bottom = -60;
+sun.shadow.camera.far = 150;
+sun.shadow.bias = -0.0015;
+scene.add(sun);
+scene.add(new THREE.AmbientLight(0xffffff, 0.18));
+
+// ---------- 바닥 데이터 구축 ----------
+const groundMat = new THREE.MeshStandardMaterial({ color: 0x5c8a4a, roughness: 1 });
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.02;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const roadMat = new THREE.MeshStandardMaterial({ color: 0x353538, roughness: 0.9 });
+const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF_WIDTH * 2, ROAD_LEN_HALF * 2), roadMat);
+road.rotation.x = -Math.PI / 2;
+road.receiveShadow = true;
+scene.add(road);
+
+// 중앙 차선
+const dashMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+(function centerDashes() {
+  const dashLen = 1.6, gap = 1.4, step = dashLen + gap;
+  for (let z = -ROAD_LEN_HALF; z < ROAD_LEN_HALF; z += step) {
+    if (Math.abs(z) < 4) continue;
+    const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.15, dashLen), dashMat);
+    dash.rotation.x = -Math.PI / 2;
+    dash.position.set(0, 0.011, z + dashLen / 2);
+    scene.add(dash);
+  }
+})();
+
+[-ROAD_HALF_WIDTH + 0.12, ROAD_HALF_WIDTH - 0.12].forEach(x => {
+  const line = new THREE.Mesh(new THREE.PlaneGeometry(0.15, ROAD_LEN_HALF * 2), dashMat);
+  line.rotation.x = -Math.PI / 2;
+  line.position.set(x, 0.011, 0);
+  scene.add(line);
+});
+
+// 횡단보도
+(function crosswalk() {
+  const stripeDepth = 4.6;
+  const numStripes = 5;
+  const spacing = (ROAD_HALF_WIDTH * 2) / numStripes;
+  const stripeW = spacing * 0.62;
+  const crossMat = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.7 });
+  for (let i = 0; i < numStripes; i++) {
+    const x = -ROAD_HALF_WIDTH + spacing * (i + 0.5);
+    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(stripeW, stripeDepth), crossMat);
+    stripe.rotation.x = -Math.PI / 2;
+    stripe.position.set(x, 0.012, 0);
+    stripe.receiveShadow = true;
+    scene.add(stripe);
+  }
+})();
+
+// 인도 및 경사로
+const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0xb9b6ad, roughness: 1 });
+const curbMat = new THREE.MeshStandardMaterial({ color: 0xd8d5cc, roughness: 0.9 });
+const rampMat = new THREE.MeshStandardMaterial({ color: 0xc9b26a, roughness: 1 });
+
+[1, -1].forEach(side => {
+  const innerX = side * ROAD_HALF_WIDTH;
+  const outerX = side * (ROAD_HALF_WIDTH + SIDEWALK_WIDTH);
+  const centerX = (innerX + outerX) / 2;
+
+  const walk = new THREE.Mesh(new THREE.BoxGeometry(SIDEWALK_WIDTH, 0.15, ROAD_LEN_HALF * 2), sidewalkMat);
+  walk.position.set(centerX, 0.075, 0);
+  walk.receiveShadow = true; walk.castShadow = true;
+  scene.add(walk);
+
+  for (let z = -ROAD_LEN_HALF; z < ROAD_LEN_HALF; z += 2) {
+    const nearCrossing = Math.abs(z + 1) < 3.2;
+    const curb = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, nearCrossing ? 0.03 : CURB_HEIGHT, 2),
+      nearCrossing ? rampMat : curbMat
+    );
+    curb.position.set(innerX + side * 0.11, (nearCrossing ? 0.03 : CURB_HEIGHT) / 2, z + 1);
+    curb.castShadow = true; curb.receiveShadow = true;
+    scene.add(curb);
+  }
+});
+
+// 안전 난간
+const fenceBoxes = [];
+(function createFences() {
+  const fenceMat = new THREE.MeshStandardMaterial({ color: 0xddcc44, metalness: 0.5, roughness: 0.3 });
+  const crosswalkHalfWidth = 2.3;
+
+  [1, -1].forEach(side => {
+    const fenceX = side * ROAD_HALF_WIDTH;
+    const len1 = ROAD_LEN_HALF - crosswalkHalfWidth;
+    const z1 = -ROAD_LEN_HALF + len1 / 2;
+    const fence1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.8, len1), fenceMat);
+    fence1.position.set(fenceX, 0.4 + 0.075, z1);
+    fence1.castShadow = true;
+    scene.add(fence1);
+    fenceBoxes.push({ minX: fenceX - 0.15, maxX: fenceX + 0.15, minZ: z1 - len1 / 2, maxZ: z1 + len1 / 2 });
+
+    const len2 = ROAD_LEN_HALF - crosswalkHalfWidth;
+    const z2 = crosswalkHalfWidth + len2 / 2;
+    const fence2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.8, len2), fenceMat);
+    fence2.position.set(fenceX, 0.4 + 0.075, z2);
+    fence2.castShadow = true;
+    scene.add(fence2);
+    fenceBoxes.push({ minX: fenceX - 0.15, maxX: fenceX + 0.15, minZ: z2 - len2 / 2, maxZ: z2 + len2 / 2 });
+  });
+})();
+
+// 파손된 보도블록 데이터
+const bumpyPatches = [];
+(function generateBumpySidewalks() {
+  const bumpyMat = new THREE.MeshStandardMaterial({ color: 0x6e6a62, roughness: 1.0, metalness: 0.1 });
+  const bumpyGeo = new THREE.BoxGeometry(0.8, 0.012, 0.8);
+
+  const spawnPoints = [
+    { x: 4.5, z: -9 }, { x: 5.2, z: -6 }, { x: 3.9, z: -18 }, { x: 4.8, z: -25 },
+    { x: 4.2, z: 8 }, { x: 5.0, z: 15 }, { x: 3.8, z: 22 },
+    { x: -4.5, z: -8 }, { x: -3.8, z: -14 }, { x: -5.1, z: 10 }, { x: -4.2, z: 19 }, { x: -4.8, z: 26 }
+  ];
+
+  spawnPoints.forEach(pt => {
+    const patchMesh = new THREE.Mesh(bumpyGeo, bumpyMat);
+    patchMesh.position.set(pt.x, 0.151, pt.z);
+    patchMesh.receiveShadow = true;
+    scene.add(patchMesh);
+    bumpyPatches.push({ x: pt.x, z: pt.z, radius: 0.55 });
+  });
+})();
+
+// 눈 오는 날 빙판길 배치
+const icePatches = [];
+const iceGroup = new THREE.Group();
+scene.add(iceGroup);
+
+(function generateIcePatches() {
+  const iceMat = new THREE.MeshStandardMaterial({
+    color: 0xaadaff,
+    emissive: 0x335588,
+    roughness: 0.05,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.65
+  });
+  const iceGeo = new THREE.CylinderGeometry(0.6, 0.7, 0.015, 12);
+
+  for(let i=0; i<15; i++) {
+    let randX = 0, randZ = 0;
+    if(Math.random() > 0.4) {
+      randX = (Math.random() * 2 - 1) * (ROAD_HALF_WIDTH - 0.3);
+      randZ = (Math.random() * 2 - 1) * 25;
+    } else {
+      const side = Math.random() > 0.5 ? 1 : -1;
+      randX = side * (ROAD_HALF_WIDTH + Math.random() * SIDEWALK_WIDTH);
+      randZ = -25 + Math.random() * 50;
+    }
+
+    if(Math.hypot(randX - 4.2, randZ - (-14)) < 2.5) {
+      randZ += 6;
+    }
+
+    const iceMesh = new THREE.Mesh(iceGeo, iceMat);
+    const posY = (Math.abs(randX) > ROAD_HALF_WIDTH) ? 0.155 : 0.015;
+    iceMesh.position.set(randX, posY, randZ);
+    iceGroup.add(iceMesh);
+
+    icePatches.push({ x: randX, z: randZ, radius: 0.7 });
+  }
+})();
+
+// 보행자 NPC 생성 모듈
+const pedestrians = [];
+(function createPedestrians() {
+  const bodyColors = [0xff7675, 0x74b9ff, 0xa29bfe, 0xffbe76, 0x55efc4];
+  const pedPositions = [
+    { x: 4.8, z: -11 }, { x: 5.1, z: -4 }, { x: 3.8, z: 6 }, { x: 4.5, z: 18 },
+    { x: -4.6, z: -11 }, { x: -3.9, z: -3 }, { x: -4.9, z: 5 }, { x: -4.3, z: 14 }
+  ];
+
+  pedPositions.forEach((pos, idx) => {
+    const pedGroup = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColors[idx % bodyColors.length], roughness: 0.7 });
+    const bodyGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.8, 12);
+    const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+    bodyMesh.position.y = 0.55; 
+    bodyMesh.castShadow = true;
+    pedGroup.add(bodyMesh);
+
+    const headMat = new THREE.MeshStandardMaterial({ color: 0xffdbac, roughness: 0.6 });
+    const headGeo = new THREE.SphereGeometry(0.14, 12, 12);
+    const headMesh = new THREE.Mesh(headGeo, headMat);
+    headMesh.position.y = 1.05;
+    headMesh.castShadow = true;
+    pedGroup.add(headMesh);
+
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+    const eyeGeo = new THREE.SphereGeometry(0.02, 6, 6);
+    const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+    leftEye.position.set(-0.05, 0.03, 0.12);
+    headMesh.add(leftEye);
+
+    const rightEye = leftEye.clone();
+    rightEye.position.x = 0.05;
+    headMesh.add(rightEye);
+
+    pedGroup.position.set(pos.x, 0.15, pos.z);
+    scene.add(pedGroup);
+    pedestrians.push({ group: pedGroup, head: headMesh });
+  });
+})();
+
+function updatePedestrians() {
+  const targetPos = new THREE.Vector3(player.x, EYE_HEIGHT, player.z);
+  pedestrians.forEach(ped => {
+    const headWorldPos = new THREE.Vector3();
+    ped.head.getWorldPosition(headWorldPos);
+    targetPos.y = headWorldPos.y; 
+    ped.head.lookAt(targetPos);
+  });
+}
+
+// ---------- 비 파티클 시스템 ----------
+let rainParticles;
+const RAIN_COUNT = 1500;
+(function createRainSystem() {
+  const rainGeo = new THREE.BufferGeometry();
+  const positions = new Float32Array(RAIN_COUNT * 3);
+  for (let i = 0; i < RAIN_COUNT * 3; i += 3) {
+    positions[i] = Math.random() * 40 - 20;
+    positions[i + 1] = Math.random() * 15;
+    positions[i + 2] = Math.random() * 50 - 25;
+  }
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const rainMat = new THREE.PointsMaterial({ color: 0xaaaaaa, size: 0.06, transparent: true, opacity: 0.5 });
+  rainParticles = new THREE.Points(rainGeo, rainMat);
+  rainParticles.visible = false;
+  scene.add(rainParticles);
+})();
+
+function updateRain(dt) {
+  if (currentWeather !== 'rainy' || !rainParticles.visible) return;
+  const positions = rainParticles.geometry.attributes.position.array;
+  for (let i = 0; i < RAIN_COUNT * 3; i += 3) {
+    positions[i + 1] -= 24.0 * dt; 
+    if (positions[i + 1] < 0) {
+      positions[i + 1] = 12 + Math.random() * 4;
+      positions[i] = player.x + (Math.random() * 30 - 15);
+      positions[i + 2] = player.z + (Math.random() * 30 - 15);
+    }
+  }
+  rainParticles.geometry.attributes.position.needsUpdate = true;
+}
+
+// ---------- 눈 파티클 시스템 ----------
+let snowParticles;
+const SNOW_COUNT = 1200;
+(function createSnowSystem() {
+  const snowGeo = new THREE.BufferGeometry();
+  const positions = new Float32Array(SNOW_COUNT * 3);
+  for (let i = 0; i < SNOW_COUNT * 3; i += 3) {
+    positions[i] = Math.random() * 40 - 20;
+    positions[i + 1] = Math.random() * 15;
+    positions[i + 2] = Math.random() * 50 - 25;
+  }
+  snowGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const snowMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.14, transparent: true, opacity: 0.85 });
+  snowParticles = new THREE.Points(snowGeo, snowMat);
+  snowParticles.visible = false;
+  scene.add(snowParticles);
+})();
+
+let snowElapsedTime = 0;
+function updateSnow(dt) {
+  if (currentWeather !== 'snowy' || !snowParticles.visible) return;
+  snowElapsedTime += dt;
+  const positions = snowParticles.geometry.attributes.position.array;
+  for (let i = 0; i < SNOW_COUNT * 3; i += 3) {
+    positions[i + 1] -= 2.8 * dt; 
+    positions[i] += Math.sin(snowElapsedTime + i) * 0.015;
+    if (positions[i + 1] < 0) {
+      positions[i + 1] = 12 + Math.random() * 4;
+      positions[i] = player.x + (Math.random() * 30 - 15);
+      positions[i + 2] = player.z + (Math.random() * 30 - 15);
+    }
+  }
+  snowParticles.geometry.attributes.position.needsUpdate = true;
+}
+
+// 나무 및 외부 데코레이션
+function makeTree() {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 1.6, 8), new THREE.MeshStandardMaterial({ color: 0x6b4a30 })); trunk.position.y = 0.8; g.add(trunk);
+  const c1 = new THREE.Mesh(new THREE.SphereGeometry(1.05, 10, 8), new THREE.MeshStandardMaterial({ color: 0x3f8a3f })); c1.position.y = 2.05; g.add(c1);
+  return g;
+}
+const treeXOffsets = [ROAD_HALF_WIDTH + SIDEWALK_WIDTH - 0.6, -(ROAD_HALF_WIDTH + SIDEWALK_WIDTH - 0.6)];
+treeXOffsets.forEach(x => { for (let z = -ROAD_LEN_HALF + 6; z < ROAD_LEN_HALF - 6; z += 7) { if (Math.abs(z) < 5) continue; const t = makeTree(); t.position.set(x, 0, z); scene.add(t); } });
+
+const buildingBoxes = [];
+function makeBuilding(width, depth, height) {
+  const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 64;
+  const ctx = canvas.getContext('2d'); ctx.fillStyle = '#c7b299'; ctx.fillRect(0,0,64,64);
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(canvas), roughness: 0.85 })); mesh.position.y = height / 2;
+  return mesh;
+}
+const buildingPlan = [{ side: 1, z: -30, w: 8, d: 9, h: 14 }, { side: -1, z: -32, w: 9, d: 9, h: 11 }];
+buildingPlan.forEach((b) => {
+  const baseX = b.side * (ROAD_HALF_WIDTH + SIDEWALK_WIDTH) + b.side * (b.d / 2 + 0.8);
+  const bld = makeBuilding(b.w, b.d, b.h); bld.position.set(baseX, 0, b.z); scene.add(bld);
+  buildingBoxes.push({ minX: baseX - b.w/2 - 0.3, maxX: baseX + b.w/2 + 0.3, minZ: b.z - b.d/2 - 0.3, maxZ: b.z + b.d/2 + 0.3 });
+});
+
+// 자동차 전용 신호등 (3색형) 제작
+function makeCarTrafficLight() {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.2, 10), new THREE.MeshStandardMaterial({ color: 0x242424 }));
+  pole.position.y = 1.6;
+  g.add(pole);
+
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.1, 0.25), new THREE.MeshStandardMaterial({ color: 0x151515 }));
+  box.position.set(0, 2.9, 0);
+  g.add(box);
+
+  const circleGeo = new THREE.CircleGeometry(0.10, 16);
+  
+  const red = new THREE.Mesh(circleGeo, new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff1111, side: THREE.DoubleSide }));
+  red.position.set(0, 3.25, 0.13);
+  g.add(red);
+
+  const yellow = new THREE.Mesh(circleGeo, new THREE.MeshStandardMaterial({ color: 0x222200, emissive: 0xffaa00, side: THREE.DoubleSide }));
+  yellow.position.set(0, 2.90, 0.13);
+  g.add(yellow);
+
+  const green = new THREE.Mesh(circleGeo, new THREE.MeshStandardMaterial({ color: 0x002200, emissive: 0x11ff44, side: THREE.DoubleSide }));
+  green.position.set(0, 2.55, 0.13);
+  g.add(green);
+
+  return { group: g, red, yellow, green };
+}
+
+// 보행자 전용 신호등 (2색형) 제작
+function makePedestrianTrafficLight() {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.4, 10), new THREE.MeshStandardMaterial({ color: 0x242424 }));
+  pole.position.y = 1.2;
+  g.add(pole);
+
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.7, 0.2), new THREE.MeshStandardMaterial({ color: 0x111111 }));
+  box.position.set(0, 2.1, 0);
+  g.add(box);
+
+  const circleGeo = new THREE.CircleGeometry(0.09, 16);
+
+  const red = new THREE.Mesh(circleGeo, new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xff1111, side: THREE.DoubleSide }));
+  red.position.set(0, 2.28, 0.11);
+  g.add(red);
+
+  const green = new THREE.Mesh(circleGeo, new THREE.MeshStandardMaterial({ color: 0x002200, emissive: 0x11ff44, side: THREE.DoubleSide }));
+  green.position.set(0, 1.92, 0.11);
+  g.add(green);
+
+  return { group: g, red, green };
+}
+
+// 자동차 신호등 배치
+const carLightA = makeCarTrafficLight(); 
+carLightA.group.position.set(ROAD_HALF_WIDTH + 0.4, 0, -3.2); 
+carLightA.group.rotation.y = Math.PI;
+scene.add(carLightA.group);
+
+const carLightB = makeCarTrafficLight(); 
+carLightB.group.position.set(-(ROAD_HALF_WIDTH + 0.4), 0, 3.2); 
+carLightB.group.rotation.y = 0;       
+scene.add(carLightB.group);
+
+// 보행자 신호등 배치
+const pedLightA = makePedestrianTrafficLight();
+pedLightA.group.position.set(ROAD_HALF_WIDTH + 0.4, 0, -2.2);
+pedLightA.group.rotation.y = -Math.PI / 2;
+scene.add(pedLightA.group);
+
+const pedLightB = makePedestrianTrafficLight();
+pedLightB.group.position.set(-(ROAD_HALF_WIDTH + 0.4), 0, 2.2);
+pedLightB.group.rotation.y = Math.PI / 2;
+scene.add(pedLightB.group);
+
+// 신호 변경 로직 제어
+let currentCarSignal = 'green', signalTimer = 5.0; 
+
+function updateSignal(dt) {
+  if (gameOver) return;
+  signalTimer -= dt;
+  if (signalTimer <= 0) {
+    if (currentCarSignal === 'green') { currentCarSignal = 'yellow'; signalTimer = 2.0; }
+    else if (currentCarSignal === 'yellow') { currentCarSignal = 'red'; signalTimer = 5.0; }
+    else if (currentCarSignal === 'red') { currentCarSignal = 'green'; signalTimer = 5.0; }
+  }
+  
+  [carLightA, carLightB].forEach(s => {
+    s.red.material.emissiveIntensity = currentCarSignal === 'red' ? 3.0 : 0.02;
+    s.yellow.material.emissiveIntensity = currentCarSignal === 'yellow' ? 3.0 : 0.02;
+    s.green.material.emissiveIntensity = currentCarSignal === 'green' ? 3.0 : 0.02;
+  });
+
+  const isPedestrianGreen = (currentCarSignal === 'red');
+  [pedLightA, pedLightB].forEach(s => {
+    s.red.material.emissiveIntensity = !isPedestrianGreen ? 3.0 : 0.02;
+    s.green.material.emissiveIntensity = isPedestrianGreen ? 3.0 : 0.02;
+  });
+  
+  let hudBgColor = '#ff3333';
+  let hudText = '차량 진입 [보행 금지]';
+  if (isPedestrianGreen) {
+    hudBgColor = '#22ff55';
+    hudText = '보행자 통행 [초록불]';
+  } else if (currentCarSignal === 'yellow') {
+    hudBgColor = '#ffcc00';
+    hudText = '보행 금지 [차량 감속구간]';
+  }
+
+  document.getElementById('signalDot').style.background = hudBgColor;
+  document.getElementById('signalText').textContent = `인도 신호: ${hudText} - 남은시간: ${Math.ceil(signalTimer)}초`;
+}
+
+// ---------- 자동차 주행 엔진 시스템 ----------
+const CAR_LANES = [
+  { x: -1.5, dir: 1, stopZ: -4.2, spawnZ: -65, despawnZ: 65 }, 
+  { x: 1.5, dir: -1, stopZ: 4.2, spawnZ: 65, despawnZ: -65 }
+];
+const cars = []; 
+let gameOver = false;
+
+function spawnCar(laneIdx) {
+  const lane = CAR_LANES[laneIdx];
+  const color = [0xcc2424, 0x285ec7, 0x222222][Math.floor(Math.random() * 3)];
+  
+  const carGroup = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.6, 3.6), new THREE.MeshStandardMaterial({ color, roughness: 0.2 }));
+  body.position.y = 0.4;
+  body.castShadow = true;
+  carGroup.add(body);
+
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.45, 1.8), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.1 }));
+  cabin.position.set(0, 0.85, -0.2);
+  cabin.castShadow = true;
+  carGroup.add(cabin);
+
+  carGroup.position.set(lane.x, 0, lane.spawnZ);
+  if (lane.dir === -1) carGroup.rotation.y = Math.PI;
+  scene.add(carGroup);
+  
+  cars.push({ mesh: carGroup, lane: laneIdx, speed: 12.0 + Math.random() * 2.5, moving: true });
+}
+
+let laneSpawnTimer = [0, 0];
+function updateCars(dt) {
+  for (const car of cars) {
+    const lane = CAR_LANES[car.lane];
+    
+    if (currentCarSignal !== 'red') {
+      car.moving = true;
+    } else {
+      const isBeforeStopLine = lane.dir === 1 ? car.mesh.position.z < lane.stopZ : car.mesh.position.z > lane.stopZ;
+      if (isBeforeStopLine) {
+        const nextZ = car.mesh.position.z + lane.dir * car.speed * dt;
+        const passedStopLine = lane.dir === 1 ? nextZ >= lane.stopZ : nextZ <= lane.stopZ;
+        if (passedStopLine) {
+          car.mesh.position.z = lane.stopZ;
+          car.moving = false;
+        }
+      }
+    }
+    
+    if (car.moving) {
+      car.mesh.position.z += lane.dir * car.speed * dt;
+    }
+  }
+  
+  for (let i = 0; i < 2; i++) {
+    laneSpawnTimer[i] -= dt;
+    if (laneSpawnTimer[i] <= 0) {
+      spawnCar(i);
+      laneSpawnTimer[i] = 1.8 + Math.random() * 2.0;
+    }
+  }
+  
+  for (let i = cars.length - 1; i >= 0; i--) {
+    const lane = CAR_LANES[cars[i].lane];
+    const isOut = lane.dir === 1 ? cars[i].mesh.position.z > lane.despawnZ : cars[i].mesh.position.z < lane.despawnZ;
+    if (isOut) {
+      scene.remove(cars[i].mesh);
+      cars.splice(i, 1);
+    }
+  }
+
+  if (!gameOver) {
+    for (const car of cars) {
+      const distX = Math.abs(player.x - car.mesh.position.x);
+      const distZ = Math.abs(player.z - car.mesh.position.z);
+      if (distX < 1.1 && distZ < 2.1) { 
+        triggerDeath();
+        break;
+      }
+    }
+  }
+}
+
+const deathOverlay = document.getElementById('deathOverlay');
+function triggerDeath() { 
+  if (gameOver) return; 
+  gameOver = true; 
+  if (document.exitPointerLock) document.exitPointerLock(); 
+  deathOverlay.style.display = 'flex'; 
+}
+
+document.getElementById('restartBtn').addEventListener('click', () => {
+  gameOver = false; isFallen = false; 
+  isImmune = false; immunityTimer = 0;
+  isBumpy = false; bumpyTimer = 0; currentSpeed = BASE_SPEED;
+  document.getElementById('fallStatus').style.display = 'none';
+  player.x = 4.2; player.z = -14; 
+  velocity.x = 0; velocity.z = 0; yaw = Math.PI; pitch = 0;
+  currentCarSignal = 'green'; signalTimer = 5.0;
+  cars.forEach(c => scene.remove(c.mesh)); cars.length = 0;
+  deathOverlay.style.display = 'none'; 
+  renderer.domElement.requestPointerLock();
+});
+
+// ---------- 3인칭 시점용 휠체어 모델 구현 ----------
+const character = new THREE.Group();
+
+const seatMat = new THREE.MeshStandardMaterial({ color: 0x282828, roughness: 0.8 });
+const seat = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.06, 0.5), seatMat);
+seat.position.y = 0.45;
+character.add(seat);
+
+const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.06), seatMat);
+backrest.position.set(0, 0.72, -0.22);
+character.add(backrest);
+
+const frameMat = new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.8, roughness: 0.2 });
+const frameLeft = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.45), frameMat);
+frameLeft.position.set(-0.25, 0.22, 0.15);
+character.add(frameLeft);
+
+const frameRight = frameLeft.clone();
+frameRight.position.x = 0.25;
+character.add(frameRight);
+
+const torsoMat = new THREE.MeshStandardMaterial({ color: 0x3b6ea5, roughness: 0.6 });
+const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.26), torsoMat);
+torso.position.set(0, 0.76, -0.05);
+torso.castShadow = true;
+character.add(torso);
+
+const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.5 });
+[-0.29, 0.29].forEach(side => {
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.035, 8, 24), wheelMat);
+  wheel.rotation.y = Math.PI / 2;
+  wheel.position.set(side, 0.28, -0.06);
+  wheel.castShadow = true;
+  character.add(wheel);
+});
+
+character.visible = false; 
+scene.add(character);
+
+let yaw = Math.PI, pitch = 0; camera.rotation.order = 'YXZ';
+const keys = {};
+document.addEventListener('keydown', e => { keys[e.code] = true; });
+document.addEventListener('keyup', e => { keys[e.code] = false; });
+
+// ---------- [변경] 키보드 입력 고도화 및 숫자 키 매핑 ----------
+document.addEventListener('keydown', e => { 
+  if (e.code === 'KeyV') { 
+    viewMode = (viewMode === 'first') ? 'third' : 'first'; 
+    document.getElementById('viewModeIndicator').textContent = viewMode === 'first' ? '1인칭 시점 (V)' : '3인칭 시점 (V)'; 
+  } 
+  
+  // 숫자 키 1, 2, 3, 4 기반 실시간 날씨 핸들러 구현
+  if (e.code === 'Digit1') { applyWeatherEnvironment('sunny'); }
+  else if (e.code === 'Digit2') { applyWeatherEnvironment('rainy'); }
+  else if (e.code === 'Digit3') { applyWeatherEnvironment('snowy'); }
+  else if (e.code === 'Digit4') { applyWeatherEnvironment('sunny'); }
+});
+
+document.getElementById('overlay').addEventListener('click', () => { renderer.domElement.requestPointerLock(); });
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === renderer.domElement;
+  document.getElementById('overlay').style.display = locked ? 'none' : 'flex';
+  document.getElementById('crosshair').style.display = locked ? 'block' : 'none';
+  document.getElementById('hud').style.display = locked ? 'block' : 'none';
+  document.getElementById('signalStatus').style.display = locked ? 'block' : 'none';
+  document.getElementById('weatherPanel').style.display = locked ? 'flex' : 'none';
+});
+document.addEventListener('mousemove', e => {
+  if (document.pointerLockElement !== renderer.domElement) return;
+  yaw -= e.movementX * 0.0022; pitch -= e.movementY * 0.0022;
+  pitch = Math.max(-Math.PI/2 + 0.05, Math.min(Math.PI/2 - 0.05, pitch));
+});
+
+function collides(x, z) {
+  for (const b of buildingBoxes) { if (x > b.minX - PLAYER_RADIUS && x < b.maxX + PLAYER_RADIUS && z > b.minZ - PLAYER_RADIUS && z < b.maxZ + PLAYER_RADIUS) return true; }
+  for (const f of fenceBoxes) { if (x > f.minX - PLAYER_RADIUS && x < f.maxX + PLAYER_RADIUS && z > f.minZ - PLAYER_RADIUS && z < f.maxZ + PLAYER_RADIUS) return true; }
+  return false;
+}
+
+applyWeatherEnvironment('sunny');
+const clock = new THREE.Clock();
+
+function updateMovement(dt) {
+  if (isFallen) {
+    fallTimer -= dt;
+    if (fallTimer <= 0) { 
+      isFallen = false; 
+      document.getElementById('fallStatus').style.display = 'none'; 
+      isImmune = true;
+      immunityTimer = 5.0;
+    }
+    velocity.x *= 0.85; velocity.z *= 0.85;
+  }
+
+  if (isImmune) {
+    immunityTimer -= dt;
+    if (immunityTimer <= 0) {
+      isImmune = false;
+    }
+  }
+
+  isBumpy = false;
+  if (!isFallen) {
+    for (const patch of bumpyPatches) {
+      if (Math.hypot(player.x - patch.x, player.z - patch.z) < patch.radius) {
+        isBumpy = true;
+        break;
+      }
+    }
+  }
+
+  if (isBumpy) {
+    bumpyTimer += dt * 32.0; 
+    currentSpeed = BASE_SPEED * 0.42; 
+  } else {
+    currentSpeed = BASE_SPEED;
+    bumpyTimer = 0;
+  }
+
+  let targetVx = 0, targetVz = 0;
+  if (!isFallen) {
+    const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(-1);
+    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    let mx = 0, mz = 0;
+    if (keys['KeyW']) { mx += forward.x; mz += forward.z; }
+    if (keys['KeyS']) { mx -= forward.x; mz -= forward.z; }
+    if (keys['KeyD']) { mx += right.x; mz += right.z; }
+    if (keys['KeyA']) { mx -= right.x; mz -= right.z; }
+    const len = Math.hypot(mx, mz);
+    if (len > 0.0001) { 
+      targetVx = (mx / len) * currentSpeed; 
+      targetVz = (mz / len) * currentSpeed; 
+    }
+  }
+
+  if (currentWeather === 'rainy') {
+    const lerpFactor = 0.75 * dt; 
+    velocity.x += (targetVx - velocity.x) * lerpFactor;
+    velocity.z += (targetVz - velocity.z) * lerpFactor;
+  } else {
+    const lerpFactor = 12.0 * dt; 
+    velocity.x += (targetVx - velocity.x) * lerpFactor;
+    velocity.z += (targetVz - velocity.z) * lerpFactor;
+  }
+
+  const curX = player.x, curZ = player.z;
+  let newX = curX + velocity.x * dt, newZ = curZ + velocity.z * dt;
+  newX = Math.max(-(ROAD_HALF_WIDTH + SIDEWALK_WIDTH - 0.4), Math.min(ROAD_HALF_WIDTH + SIDEWALK_WIDTH - 0.4, newX));
+  newZ = Math.max(-ROAD_LEN_HALF + 2, Math.min(ROAD_LEN_HALF - 2, newZ));
+
+  if (!collides(newX, curZ)) player.x = newX; else velocity.x = 0;
+  if (!collides(player.x, newZ)) player.z = newZ; else velocity.z = 0;
+
+  if (currentWeather === 'snowy' && !isFallen && !isImmune) {
+    for (const patch of icePatches) {
+      if (Math.hypot(player.x - patch.x, player.z - patch.z) < patch.radius) {
+        isFallen = true; fallTimer = 3.0; 
+        document.getElementById('fallStatus').style.display = 'block';
+        break;
+      }
+    }
+  }
+
+  const bumpOffsetY = isBumpy ? Math.abs(Math.sin(bumpyTimer)) * 0.075 : 0;
+
+  character.position.set(player.x, bumpOffsetY, player.z);
+  character.rotation.y = yaw + Math.PI;
+  if (isFallen && viewMode === 'third') { character.rotation.z = 0.35; } else { character.rotation.z = 0; }
+
+  if (viewMode === 'first') {
+    character.visible = false;
+    camera.position.set(player.x, isFallen ? EYE_HEIGHT - 0.4 : EYE_HEIGHT + bumpOffsetY, player.z);
+    camera.rotation.set(pitch, yaw, 0);
+  } else {
+    character.visible = true;
+    const target = new THREE.Vector3(player.x, 0.9 + bumpOffsetY, player.z);
+    const camDir = new THREE.Vector3(Math.sin(yaw)*Math.cos(pitch), Math.sin(pitch)+0.15, Math.cos(yaw)*Math.cos(pitch));
+    camera.position.copy(target.clone().add(camDir.multiplyScalar(THIRD_PERSON_DISTANCE)));
+    camera.lookAt(target);
+  }
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (!gameOver) {
+    updateSignal(dt);   
+    updateMovement(dt);
+    updateCars(dt);
+    updatePedestrians(); 
+    updateRain(dt);
+    updateSnow(dt);
+  }
+  renderer.render(scene, camera);
+}
+animate();
+
+})();
+</script>
+</body>
+</html>
